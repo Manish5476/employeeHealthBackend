@@ -81,28 +81,35 @@ cardsRouter.post(
 );
 
 cardsRouter.get(
-  "/family/:userId",
+  "/family/:employeeOrUserId",
   requireAuth,
   asyncHandler(async (req, res) => {
+    const { employeeOrUserId } = req.params;
     const result = await query(
-      `SELECT id, user_id, full_name, relation, blood_group, date_of_birth, phone, photo_path, is_dependent, created_at
+      `SELECT id, user_id, employee_id, dependent_code, full_name, relation, blood_group,
+              date_of_birth, medical_notes, phone, photo_path, card_number, valid_until, is_dependent, created_at
        FROM public.family_members
-       WHERE user_id = $1 AND deleted_at IS NULL
+       WHERE (employee_id = $1 OR user_id = $1) AND deleted_at IS NULL
        ORDER BY created_at ASC`,
-      [req.params.userId],
+      [employeeOrUserId],
     );
     res.json({ familyMembers: result.rows });
   }),
 );
 
 const familyMemberSchema = z.object({
-  user_id: z.string().uuid(),
+  employee_id: z.string().uuid().optional(),
+  user_id: z.string().uuid().optional(),
+  dependent_code: z.string().optional().nullable(),
   full_name: z.string().min(1),
   relation: z.enum(["spouse", "child", "parent", "sibling", "other"]).default("spouse"),
   blood_group: z.string().optional().nullable(),
   date_of_birth: z.string().optional().nullable(),
+  medical_notes: z.string().optional().nullable(),
   phone: z.string().optional().nullable(),
   photo_path: z.string().optional().nullable(),
+  card_number: z.string().optional().nullable(),
+  valid_until: z.string().optional().nullable(),
 });
 
 cardsRouter.post(
@@ -111,17 +118,26 @@ cardsRouter.post(
   asyncHandler(async (req, res) => {
     const body = familyMemberSchema.parse(req.body);
     const inserted = await query(
-      `INSERT INTO public.family_members (user_id, full_name, relation, blood_group, date_of_birth, phone, photo_path, is_dependent)
-       VALUES ($1, $2, $3::public.family_relation, $4, $5, $6, $7, true)
-       RETURNING id, user_id, full_name, relation, blood_group, date_of_birth, phone, photo_path, is_dependent`,
+      `INSERT INTO public.family_members (
+         employee_id, user_id, dependent_code, full_name, relation, blood_group,
+         date_of_birth, medical_notes, phone, photo_path, card_number, valid_until, is_dependent
+       )
+       VALUES ($1, $2, $3, $4, $5::public.family_relation, $6, $7, $8, $9, $10, $11, $12, true)
+       RETURNING id, employee_id, user_id, dependent_code, full_name, relation, blood_group,
+                 date_of_birth, medical_notes, phone, photo_path, card_number, valid_until, is_dependent`,
       [
-        body.user_id,
+        body.employee_id ?? null,
+        body.user_id ?? null,
+        body.dependent_code ?? null,
         body.full_name,
         body.relation,
         body.blood_group ?? null,
         body.date_of_birth ?? null,
+        body.medical_notes ?? null,
         body.phone ?? null,
         body.photo_path ?? null,
+        body.card_number ?? null,
+        body.valid_until ?? null,
       ],
     );
     res.status(201).json({ familyMember: inserted.rows[0] });

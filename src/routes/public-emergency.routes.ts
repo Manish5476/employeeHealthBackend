@@ -85,8 +85,8 @@ publicEmergencyRouter.get(
       }
     }
 
-    // 4. Load medical dossier
-    const [medRes, allergiesRes, conditionsRes, medsRes, contactsRes] = await Promise.all([
+    // 4. Load medical dossier + family dependents
+    const [medRes, allergiesRes, conditionsRes, medsRes, contactsRes, familyRes] = await Promise.all([
       query<{ blood_group: string | null; organ_donor: boolean; emergency_notes: string | null }>(
         `SELECT blood_group, organ_donor, emergency_notes FROM public.medical_profiles WHERE employee_id = $1 LIMIT 1`,
         [emp.id],
@@ -106,6 +106,13 @@ publicEmergencyRouter.get(
       query(
         `SELECT name, relation, phone, is_primary FROM public.emergency_contacts WHERE employee_id = $1 AND deleted_at IS NULL ORDER BY is_primary DESC`,
         [emp.id],
+      ),
+      query(
+        `SELECT id, dependent_code, full_name, relation, blood_group, date_of_birth, medical_notes, phone, card_number, valid_until
+         FROM public.family_members
+         WHERE (employee_id = $1 OR ($2::uuid IS NOT NULL AND user_id = $2)) AND deleted_at IS NULL
+         ORDER BY created_at ASC`,
+        [emp.id, emp.user_id],
       ),
     ]);
 
@@ -131,6 +138,7 @@ publicEmergencyRouter.get(
       conditions: conditionsRes.rows,
       medications: medsRes.rows,
       emergency_contacts: contactsRes.rows,
+      family_members: familyRes.rows,
     });
   }),
 );
