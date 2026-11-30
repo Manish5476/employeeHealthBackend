@@ -58,8 +58,13 @@ adminRouter.post(
     const normalizedEmail = body.email.trim().toLowerCase();
 
     const userId = await withTransaction(async (client) => {
-      const empRes = await client.query<{ id: string; user_id: string | null; organization_id: string | null }>(
-        `SELECT id, user_id, organization_id FROM public.employees WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      const empRes = await client.query<{
+        id: string;
+        user_id: string | null;
+        organization_id: string | null;
+        full_name: string;
+      }>(
+        `SELECT id, user_id, organization_id, full_name FROM public.employees WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
         [body.employeeId],
       );
       const emp = empRes.rows[0];
@@ -74,15 +79,49 @@ adminRouter.post(
         if (existingUser.rows[0]) {
           uid = existingUser.rows[0].id;
           await client.query(
-            `UPDATE auth.users SET encrypted_password = $1, updated_at = now() WHERE id = $2`,
+            `UPDATE auth.users
+             SET
+               encrypted_password = $1,
+               confirmation_token = COALESCE(confirmation_token, ''),
+               recovery_token = COALESCE(recovery_token, ''),
+               email_change_token_new = COALESCE(email_change_token_new, ''),
+               email_change = COALESCE(email_change, ''),
+               email_change_token_current = COALESCE(email_change_token_current, ''),
+               phone_change = COALESCE(phone_change, ''),
+               phone_change_token = COALESCE(phone_change_token, ''),
+               reauthentication_token = COALESCE(reauthentication_token, ''),
+               is_sso_user = COALESCE(is_sso_user, false),
+               updated_at = now()
+             WHERE id = $2`,
             [passwordHash, uid],
           );
         } else {
           uid = crypto.randomUUID();
           await client.query(
-            `INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
-             VALUES ($1, $2, $3, now(), now(), now())`,
-            [uid, normalizedEmail, passwordHash],
+            `INSERT INTO auth.users (
+               instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+               confirmation_token, recovery_token, email_change_token_new, email_change,
+               email_change_token_current, phone_change, phone_change_token, reauthentication_token,
+               is_sso_user, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+             ) VALUES (
+               '00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated',
+               $2, $3, now(), '', '', '', '', '', '', '', '', false,
+               '{"provider":"email","providers":["email"]}'::jsonb,
+               jsonb_build_object('full_name', $4::text),
+               now(), now()
+             )`,
+            [uid, normalizedEmail, passwordHash, emp.full_name],
+          );
+
+          await client.query(
+            `INSERT INTO auth.identities (
+               id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+             ) VALUES (
+               $1, $2, $3,
+               jsonb_build_object('sub', $2::text, 'email', $4::text, 'email_verified', true, 'phone_verified', false),
+               'email', now(), now(), now()
+             )`,
+            [crypto.randomUUID(), uid, uid, normalizedEmail],
           );
         }
         await client.query(
@@ -91,10 +130,30 @@ adminRouter.post(
         );
       } else {
         await client.query(
-          `UPDATE auth.users SET encrypted_password = $1, updated_at = now() WHERE id = $2`,
+          `UPDATE auth.users
+           SET
+             encrypted_password = $1,
+             confirmation_token = COALESCE(confirmation_token, ''),
+             recovery_token = COALESCE(recovery_token, ''),
+             email_change_token_new = COALESCE(email_change_token_new, ''),
+             email_change = COALESCE(email_change, ''),
+             email_change_token_current = COALESCE(email_change_token_current, ''),
+             phone_change = COALESCE(phone_change, ''),
+             phone_change_token = COALESCE(phone_change_token, ''),
+             reauthentication_token = COALESCE(reauthentication_token, ''),
+             is_sso_user = COALESCE(is_sso_user, false),
+             updated_at = now()
+           WHERE id = $2`,
           [passwordHash, uid],
         );
       }
+
+      await client.query(
+        `INSERT INTO public.profiles (id, display_name)
+         VALUES ($1, $2)
+         ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name`,
+        [uid, emp.full_name],
+      );
 
       await client.query(`DELETE FROM public.user_roles WHERE user_id = $1`, [uid]);
       await client.query(
@@ -241,5 +300,105 @@ adminRouter.get(
        ORDER BY created_at DESC`,
     );
     res.json({ applications: result.rows });
+  }),
+);
+
+const submitChangeRequestSchema = z.object({
+  employeeId: z.string().uuid(),
+  proposedChanges: z.record(z.string().nullable()),
+});
+
+adminRouter.post(
+  "/change-requests",
+  requireAuth,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const body = submitChangeRequestSchema.parse(req.body);
+    const empRes = await query<{
+      id: string;
+      organization_id: string | null;
+      full_name: string;
+      phone: string | null;
+      emergency_phone: string | null;
+      office_phone: string | null;
+      address: string | null;
+      blood_group: string | null;
+      date_of_birth: string | null;
+    }>(
+      `SELECT id, organization_id, full_name, phone, emergency_phone, office_phone, address, blood_group, date_of_birth
+       FROM public.employees WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [body.employeeId],
+    );
+    const emp = empRes.rows[0];
+    if (!emp) throw new HttpError(404, "Employee not found");
+
+    const inserted = await query(
+      `INSERT INTO public.profile_change_requests (
+         employee_id, user_id, organization_id, status, proposed_changes, previous_values
+       ) VALUES ($1, $2, $3, 'pending', $4::jsonb, $5::jsonb)
+       RETURNING id, employee_id, status, proposed_changes, previous_values, created_at`,
+      [
+        emp.id,
+        req.user!.id,
+        emp.organization_id,
+        JSON.stringify(body.proposedChanges),
+        JSON.stringify({
+          full_name: emp.full_name,
+          phone: emp.phone,
+          emergency_phone: emp.emergency_phone,
+          office_phone: emp.office_phone,
+          address: emp.address,
+          blood_group: emp.blood_group,
+          date_of_birth: emp.date_of_birth,
+        }),
+      ],
+    );
+
+    res.status(201).json({ request: inserted.rows[0] });
+  }),
+);
+
+adminRouter.get(
+  "/edit-grants",
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (_req, res) => {
+    const result = await query(
+      `SELECT id, employee_id, granted_by, expires_at, created_at
+       FROM public.edit_grants
+       ORDER BY created_at DESC`,
+    );
+    res.json({ grants: result.rows });
+  }),
+);
+
+const editGrantSchema = z.object({
+  employeeId: z.string().uuid(),
+  expiresAt: z.string().optional(),
+});
+
+adminRouter.post(
+  "/edit-grants",
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const body = editGrantSchema.parse(req.body);
+    const expiresAt = body.expiresAt || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const inserted = await query(
+      `INSERT INTO public.edit_grants (employee_id, granted_by, expires_at)
+       VALUES ($1, $2, $3)
+       RETURNING id, employee_id, granted_by, expires_at, created_at`,
+      [body.employeeId, req.user!.id, expiresAt],
+    );
+    res.status(201).json({ grant: inserted.rows[0] });
+  }),
+);
+
+adminRouter.delete(
+  "/edit-grants/:id",
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    await query(`DELETE FROM public.edit_grants WHERE id = $1`, [req.params.id]);
+    res.json({ success: true });
   }),
 );
