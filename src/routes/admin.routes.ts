@@ -29,6 +29,7 @@ const provisionLoginSchema = z.object({
 const manageLoginSchema = z.object({
   employeeId: z.string().uuid(),
   isActive: z.boolean().optional(),
+  canSelfEdit: z.boolean().optional(),
   role: z.enum(["employee", "org_admin", "hr", "admin"]).optional(),
 });
 

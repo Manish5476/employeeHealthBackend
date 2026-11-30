@@ -5,7 +5,7 @@ import { HttpError } from "../middleware/error.js";
 export const EMPLOYEE_COLUMNS = `
   id, organization_id, user_id, employee_id, full_name, email,
   department, designation, phone, office_phone, emergency_phone,
-  date_of_birth, blood_group, address, location, is_active, created_at, updated_at
+  date_of_birth, blood_group, address, location, is_active, can_self_edit, created_at, updated_at
 `;
 
 export interface EmployeeInput {

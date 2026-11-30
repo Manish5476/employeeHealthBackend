@@ -15,7 +15,7 @@ export async function listStaffWithAccess(user: AuthenticatedUser) {
   const result = await query(
     `SELECT
        e.id, e.full_name, e.email, e.employee_id, e.department, e.designation,
-       e.user_id, e.is_active, e.organization_id,
+       e.user_id, e.is_active, e.can_self_edit, e.organization_id,
        COALESCE(ur.role::text, 'employee') AS system_role
      FROM public.employees e
      LEFT JOIN LATERAL (
@@ -151,6 +151,7 @@ export async function provisionEmployeeLogin(input: {
 export async function manageEmployeeLogin(input: {
   employeeId: string;
   isActive?: boolean;
+  canSelfEdit?: boolean;
   role?: "employee" | "org_admin" | "hr" | "admin";
 }) {
   await withTransaction(async (client) => {
@@ -161,11 +162,15 @@ export async function manageEmployeeLogin(input: {
     const emp = empRes.rows[0];
     if (!emp) throw new HttpError(404, "Employee not found");
 
-    if (typeof input.isActive === "boolean") {
-      await client.query(`UPDATE public.employees SET is_active = $1, updated_at = now() WHERE id = $2`, [
-        input.isActive,
-        emp.id,
-      ]);
+    if (typeof input.isActive === "boolean" || typeof input.canSelfEdit === "boolean") {
+      await client.query(
+        `UPDATE public.employees
+         SET is_active = COALESCE($1, is_active),
+             can_self_edit = COALESCE($2, can_self_edit),
+             updated_at = now()
+         WHERE id = $3`,
+        [input.isActive ?? null, input.canSelfEdit ?? null, emp.id],
+      );
     }
 
     if (input.role && emp.user_id) {
