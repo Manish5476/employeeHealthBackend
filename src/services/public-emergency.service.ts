@@ -17,8 +17,9 @@ interface EmergencyEmpRow {
 }
 
 interface VisibilitySettingRow {
-  field_key: string;
-  is_visible: boolean;
+  field_name: string;
+  tier: string;
+  is_locked_by_org: boolean;
 }
 
 export async function resolveEmergencyDossier(
@@ -89,26 +90,26 @@ export async function resolveEmergencyDossier(
     allergies: true,
     conditions: true,
     medications: true,
-    contacts: true,
-    department: true,
-    family: true,
+    emergency_contacts: true,
+    department_designation: true,
+    family_members: true,
   };
 
   try {
     const visRes = await query<VisibilitySettingRow>(
-      `SELECT field_key, is_visible
+      `SELECT field_name, tier, is_locked_by_org
        FROM public.field_visibility_settings
-       WHERE (organization_id = $1 OR employee_id = $2)
-       ORDER BY employee_id NULLS FIRST`,
+       WHERE organization_id = $1 AND (employee_id IS NULL OR employee_id = $2)`,
       [emp.organization_id, emp.id],
     );
     for (const row of visRes.rows) {
-      if (row.field_key in visMap) {
-        visMap[row.field_key] = row.is_visible;
+      if (row.field_name in visMap) {
+        const allowed = row.tier === "public_emergency" && !row.is_locked_by_org;
+        visMap[row.field_name] = Boolean(visMap[row.field_name]) && allowed;
       }
     }
   } catch {
-    // Table may not exist on older schemas; default all visible
+    // Default all visible if table is absent
   }
 
   const [medRes, allergiesRes, conditionsRes, medsRes, contactsRes, familyRes] = await Promise.all([
@@ -173,18 +174,18 @@ export async function resolveEmergencyDossier(
   return {
     full_name: emp.full_name,
     employee_id: emp.employee_id,
-    department: visMap.department ? emp.department : null,
-    designation: visMap.department ? emp.designation : null,
+    department: visMap.department_designation ? emp.department : null,
+    designation: visMap.department_designation ? emp.designation : null,
     blood_group: visMap.blood_group ? med?.blood_group || emp.blood_group || "O+" : null,
     organ_donor: med?.organ_donor ?? false,
     emergency_notes: med?.emergency_notes ?? null,
-    emergency_phone: visMap.contacts ? emp.emergency_phone ?? null : null,
+    emergency_phone: visMap.emergency_contacts ? emp.emergency_phone ?? null : null,
     office_phone: emp.office_phone ?? null,
     allergies: visMap.allergies ? allergiesRes.rows : [],
     conditions: visMap.conditions ? conditionsRes.rows : [],
     medications: visMap.medications ? medsRes.rows : [],
-    emergency_contacts: visMap.contacts ? contactsRes.rows : [],
-    family_members: visMap.family ? familyRes.rows : [],
+    emergency_contacts: visMap.emergency_contacts ? contactsRes.rows : [],
+    family_members: visMap.family_members ? familyRes.rows : [],
     matched_dependent: matchedDependent,
     visibility: visMap,
   };

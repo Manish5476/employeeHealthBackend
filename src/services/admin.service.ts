@@ -333,9 +333,9 @@ export async function listFieldVisibilitySettings(organizationId: string | null)
   const params = organizationId ? [organizationId] : [];
   const where = organizationId ? "WHERE organization_id = $1" : "";
   const result = await query(
-    `SELECT id, organization_id, employee_id, field_key, is_visible, updated_at
+    `SELECT id, organization_id, employee_id, field_name, tier, is_locked_by_org, updated_at
      FROM public.field_visibility_settings ${where}
-     ORDER BY field_key ASC`,
+     ORDER BY field_name ASC`,
     params,
   );
   return result.rows;
@@ -344,34 +344,35 @@ export async function listFieldVisibilitySettings(organizationId: string | null)
 export async function upsertFieldVisibilitySetting(input: {
   organizationId: string | null;
   employeeId?: string | null;
-  fieldKey: string;
-  isVisible: boolean;
+  fieldName: string;
+  tier: string;
+  isLockedByOrg: boolean;
 }) {
   const existing = await query<{ id: string }>(
     `SELECT id FROM public.field_visibility_settings
      WHERE organization_id IS NOT DISTINCT FROM $1
        AND employee_id IS NOT DISTINCT FROM $2
-       AND field_key = $3
+       AND field_name = $3
      LIMIT 1`,
-    [input.organizationId, input.employeeId ?? null, input.fieldKey],
+    [input.organizationId, input.employeeId ?? null, input.fieldName],
   );
 
   if (existing.rows[0]) {
     const updated = await query(
       `UPDATE public.field_visibility_settings
-       SET is_visible = $1, updated_at = now()
-       WHERE id = $2
-       RETURNING id, organization_id, employee_id, field_key, is_visible, updated_at`,
-      [input.isVisible, existing.rows[0].id],
+       SET tier = $1, is_locked_by_org = $2, updated_at = now()
+       WHERE id = $3
+       RETURNING id, organization_id, employee_id, field_name, tier, is_locked_by_org, updated_at`,
+      [input.tier, input.isLockedByOrg, existing.rows[0].id],
     );
     return updated.rows[0];
   }
 
   const inserted = await query(
-    `INSERT INTO public.field_visibility_settings (organization_id, employee_id, field_key, is_visible)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, organization_id, employee_id, field_key, is_visible, updated_at`,
-    [input.organizationId, input.employeeId ?? null, input.fieldKey, input.isVisible],
+    `INSERT INTO public.field_visibility_settings (organization_id, employee_id, field_name, tier, is_locked_by_org)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, organization_id, employee_id, field_name, tier, is_locked_by_org, updated_at`,
+    [input.organizationId, input.employeeId ?? null, input.fieldName, input.tier, input.isLockedByOrg],
   );
   return inserted.rows[0];
 }

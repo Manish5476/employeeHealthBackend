@@ -49,16 +49,17 @@ const editGrantSchema = z.object({
 
 const visibilitySchema = z.object({
   employeeId: z.string().uuid().optional().nullable(),
-  fieldKey: z.enum([
+  fieldName: z.enum([
     "blood_group",
     "allergies",
     "conditions",
     "medications",
-    "contacts",
-    "department",
-    "family",
+    "emergency_contacts",
+    "department_designation",
+    "family_members",
   ]),
-  isVisible: z.boolean(),
+  tier: z.enum(["public_emergency", "hr_only", "private"]).default("public_emergency"),
+  isLockedByOrg: z.boolean().default(false),
 });
 
 adminRouter.get(
@@ -188,8 +189,9 @@ adminRouter.put(
     const setting = await upsertFieldVisibilitySetting({
       organizationId: req.user!.organizationId,
       employeeId: body.employeeId ?? null,
-      fieldKey: body.fieldKey,
-      isVisible: body.isVisible,
+      fieldName: body.fieldName,
+      tier: body.tier,
+      isLockedByOrg: body.isLockedByOrg,
     });
     res.json({ setting });
   }),
