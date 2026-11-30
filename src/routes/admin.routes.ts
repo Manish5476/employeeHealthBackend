@@ -282,6 +282,15 @@ adminRouter.patch(
             changeReq.employee_id,
           ],
         );
+
+        if (p.blood_group) {
+          await client.query(
+            `UPDATE public.medical_profiles
+             SET blood_group = $1, updated_at = now()
+             WHERE employee_id = $2`,
+            [p.blood_group, changeReq.employee_id],
+          );
+        }
       }
     });
 
