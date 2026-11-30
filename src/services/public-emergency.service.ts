@@ -14,6 +14,7 @@ interface EmergencyEmpRow {
   phone: string | null;
   emergency_phone: string | null;
   office_phone: string | null;
+  photo_url: string | null;
 }
 
 interface VisibilitySettingRow {
@@ -45,7 +46,7 @@ export async function resolveEmergencyDossier(
   if (tokenRes.rows[0]) {
     const empByUser = await query<EmergencyEmpRow>(
       `SELECT id, user_id, organization_id, employee_id, full_name, department, designation,
-              blood_group, phone, emergency_phone, office_phone
+              blood_group, phone, emergency_phone, office_phone, photo_url
        FROM public.employees WHERE user_id = $1 AND deleted_at IS NULL LIMIT 1`,
       [tokenRes.rows[0].owner_user_id],
     );
@@ -55,7 +56,7 @@ export async function resolveEmergencyDossier(
   if (!emp) {
     const empByCode = await query<EmergencyEmpRow>(
       `SELECT id, user_id, organization_id, employee_id, full_name, department, designation,
-              blood_group, phone, emergency_phone, office_phone
+              blood_group, phone, emergency_phone, office_phone, photo_url
        FROM public.employees
        WHERE (lower(employee_id) = lower($1) OR id::text = $1) AND deleted_at IS NULL
        LIMIT 1`,
@@ -142,10 +143,11 @@ export async function resolveEmergencyDossier(
       date_of_birth: string | null;
       medical_notes: string | null;
       phone: string | null;
+      photo_url: string | null;
       card_number: string | null;
       valid_until: string | null;
     }>(
-      `SELECT id, dependent_code, full_name, relation, blood_group, date_of_birth, medical_notes, phone, card_number, valid_until
+      `SELECT id, dependent_code, full_name, relation, blood_group, date_of_birth, medical_notes, phone, photo_url, card_number, valid_until
        FROM public.family_members
        WHERE (employee_id = $1 OR ($2::uuid IS NOT NULL AND user_id = $2)) AND deleted_at IS NULL
        ORDER BY created_at ASC`,
@@ -174,6 +176,7 @@ export async function resolveEmergencyDossier(
   return {
     full_name: emp.full_name,
     employee_id: emp.employee_id,
+    photo_url: emp.photo_url ?? null,
     department: visMap.department_designation ? emp.department : null,
     designation: visMap.department_designation ? emp.designation : null,
     blood_group: visMap.blood_group ? med?.blood_group || emp.blood_group || "O+" : null,

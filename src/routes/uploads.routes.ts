@@ -6,9 +6,18 @@ import { uploadImageAsset } from "../services/uploads.service.js";
 
 export const uploadsRouter = Router();
 
+const ALLOWED_MIME_TYPES = new Set(["image/webp", "image/jpeg", "image/png"]);
+
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new HttpError(400, "Only WebP, JPEG, and PNG images (max 2MB) are allowed"));
+    }
+  },
 });
 
 uploadsRouter.post(

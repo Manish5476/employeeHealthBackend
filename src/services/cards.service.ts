@@ -63,7 +63,7 @@ export async function issueEmployeeQrToken(employeeId: string) {
 export async function listFamilyDependents(employeeOrUserId: string) {
   const result = await query(
     `SELECT id, user_id, employee_id, dependent_code, full_name, relation, blood_group,
-            date_of_birth, medical_notes, phone, photo_path, card_number, valid_until, is_dependent, created_at
+            date_of_birth, medical_notes, phone, photo_path, photo_url, card_number, valid_until, is_dependent, created_at
      FROM public.family_members
      WHERE (employee_id = $1 OR user_id = $1) AND deleted_at IS NULL
      ORDER BY created_at ASC`,
@@ -83,6 +83,7 @@ export interface FamilyMemberInput {
   medical_notes?: string | null;
   phone?: string | null;
   photo_path?: string | null;
+  photo_url?: string | null;
   card_number?: string | null;
   valid_until?: string | null;
 }
@@ -91,11 +92,11 @@ export async function createOrUpsertFamilyDependent(body: FamilyMemberInput) {
   const inserted = await query(
     `INSERT INTO public.family_members (
        employee_id, user_id, dependent_code, full_name, relation, blood_group,
-       date_of_birth, medical_notes, phone, photo_path, card_number, valid_until, is_dependent
+       date_of_birth, medical_notes, phone, photo_path, photo_url, card_number, valid_until, is_dependent
      )
-     VALUES ($1, $2, $3, $4, $5::public.family_relation, $6, $7, $8, $9, $10, $11, $12, true)
+     VALUES ($1, $2, $3, $4, $5::public.family_relation, $6, $7, $8, $9, $10, $11, $12, $13, true)
      RETURNING id, employee_id, user_id, dependent_code, full_name, relation, blood_group,
-               date_of_birth, medical_notes, phone, photo_path, card_number, valid_until, is_dependent`,
+               date_of_birth, medical_notes, phone, photo_path, photo_url, card_number, valid_until, is_dependent`,
     [
       body.employee_id ?? null,
       body.user_id ?? null,
@@ -107,6 +108,7 @@ export async function createOrUpsertFamilyDependent(body: FamilyMemberInput) {
       body.medical_notes ?? null,
       body.phone ?? null,
       body.photo_path ?? null,
+      body.photo_url ?? null,
       body.card_number ?? null,
       body.valid_until ?? null,
     ],

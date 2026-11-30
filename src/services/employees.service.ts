@@ -5,7 +5,7 @@ import { HttpError } from "../middleware/error.js";
 export const EMPLOYEE_COLUMNS = `
   id, organization_id, user_id, employee_id, full_name, email,
   department, designation, phone, office_phone, emergency_phone,
-  date_of_birth, blood_group, address, location, is_active, can_self_edit, created_at, updated_at
+  date_of_birth, blood_group, address, location, photo_url, is_active, can_self_edit, created_at, updated_at
 `;
 
 export interface EmployeeInput {
@@ -21,6 +21,7 @@ export interface EmployeeInput {
   office_phone?: string | null;
   address?: string | null;
   location?: string | null;
+  photo_url?: string | null;
 }
 
 export async function listEmployees(
@@ -149,8 +150,8 @@ export async function createEmployee(orgId: string | null, body: EmployeeInput) 
   const inserted = await query(
     `INSERT INTO public.employees (
        organization_id, full_name, email, employee_id, department, designation,
-       date_of_birth, blood_group, phone, emergency_phone, office_phone, address, location, is_active
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,true)
+       date_of_birth, blood_group, phone, emergency_phone, office_phone, address, location, photo_url, is_active
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true)
      RETURNING ${EMPLOYEE_COLUMNS}`,
     [
       orgId,
@@ -166,6 +167,7 @@ export async function createEmployee(orgId: string | null, body: EmployeeInput) 
       body.office_phone || null,
       body.address || null,
       body.location || null,
+      body.photo_url || null,
     ],
   );
   return inserted.rows[0];
@@ -218,8 +220,9 @@ export async function updateEmployee(id: string, body: Partial<EmployeeInput>) {
        office_phone = COALESCE($10, office_phone),
        address = COALESCE($11, address),
        location = COALESCE($12, location),
+       photo_url = COALESCE($13, photo_url),
        updated_at = now()
-     WHERE id = $13 AND deleted_at IS NULL
+     WHERE id = $14 AND deleted_at IS NULL
      RETURNING ${EMPLOYEE_COLUMNS}`,
     [
       body.full_name ?? null,
@@ -234,6 +237,7 @@ export async function updateEmployee(id: string, body: Partial<EmployeeInput>) {
       body.office_phone ?? null,
       body.address ?? null,
       body.location ?? null,
+      body.photo_url ?? null,
       id,
     ],
   );

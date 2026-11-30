@@ -27,6 +27,7 @@ const createEmployeeSchema = z.object({
   office_phone: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
   location: z.string().optional().nullable(),
+  photo_url: z.string().optional().nullable(),
 });
 
 const bulkImportSchema = z.object({

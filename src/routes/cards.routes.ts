@@ -26,6 +26,7 @@ const familyMemberSchema = z.object({
   medical_notes: z.string().optional().nullable(),
   phone: z.string().optional().nullable(),
   photo_path: z.string().optional().nullable(),
+  photo_url: z.string().optional().nullable(),
   card_number: z.string().optional().nullable(),
   valid_until: z.string().optional().nullable(),
 });
